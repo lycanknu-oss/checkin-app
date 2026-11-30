@@ -1,0 +1,8 @@
+# 1. สร้างโฟลเดอร์ checkin-app (สำหรับวางนอก public_html)
+robocopy "D:\AppData\checkin-app" "D:\deploy\checkin-app" /E /XD .git .github .vscode node_modules public tests storage\logs storage\framework\cache\data storage\framework\sessions storage\framework\views /XF .gitignore .gitattributes .editorconfig package.json package-lock.json vite.config.js phpunit.xml *.log
+
+# 2. สร้างโฟลเดอร์ว่างที่จำเป็นใน storage
+New-Item -ItemType Directory -Force -Path "D:\deploy\checkin-app\storage\logs","D:\deploy\checkin-app\storage\framework\cache\data","D:\deploy\checkin-app\storage\framework\sessions","D:\deploy\checkin-app\storage\framework\views","D:\deploy\checkin-app\storage\app\public"
+
+# 3. สร้างโฟลเดอร์ public (สำหรับนำไฟล์ข้างในไปวางใน public_html หรือโฟลเดอร์โดเมน)
+robocopy "D:\AppData\checkin-app\public" "D:\deploy\public" /E /XF hot
