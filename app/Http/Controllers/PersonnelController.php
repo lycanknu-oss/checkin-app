@@ -133,44 +133,165 @@ class PersonnelController extends Controller
      * - เปิดครั้งแรก: แสดงย้อนหลัง 1 เดือน
      * - เลือกเดือน/ปี: แสดงตามเดือนและปีที่เลือก
      */
+    /**
+     * ดึงประวัติการลงเวลาปฏิบัติงานรายวัน พร้อมประเมินสถานะเข้า-ออกตามกะ (เช้า/บ่าย/ดึก)
+     */
     public function getAttendance(Request $request, $emp_id)
     {
         $employee = DB::table('emp_employee')->where('emp_id', $emp_id)->first();
-        if (!$employee || empty($employee->hik_id)) {
+        if (!$employee) {
+            return response()->json(['message' => 'ไม่พบข้อมูลบุคลากร'], 404);
+        }
+
+        $month = (int) ($request->input('month') ?: now()->month);
+        $year  = (int) ($request->input('year') ?: now()->year);
+        if ($year > 2400) {
+            $year -= 543; // แปลง พ.ศ. เป็น ค.ศ. หากส่งมาเป็น พ.ศ.
+        }
+
+        $fullName = trim(($employee->pname ?? '') . $employee->fname . ' ' . $employee->lname);
+
+        if (empty($employee->hik_id)) {
             return response()->json([
-                'status'  => 'error',
-                'message' => 'ไม่พบรหัสเครื่องสแกนนิ้วของบุคลากรนี้'
-            ], 404);
+                'full_name' => $fullName,
+                'hik_id'    => '-',
+                'logs'      => [],
+            ]);
         }
 
-        $query = DB::table('emp_log_access')->where('hik_id', $employee->hik_id);
+        $startDate = \Carbon\Carbon::create($year, $month, 1)->startOfDay();
+        $endDate   = $startDate->copy()->endOfMonth()->endOfDay();
+        // ดึงเผื่อเช้าวันที่ 1 ของเดือนถัดไปถึง 14:59:59 เพื่อจับคู่เวลาออกเวรดึก (07:00+) ของวันสิ้นเดือน
+        $fetchEnd  = $endDate->copy()->addDay()->setTime(14, 59, 59);
 
-        if ($request->filled('month') && $request->filled('year')) {
-            $query->whereMonth('access_date', $request->month)
-                  ->whereYear('access_date', $request->year);
-        } else {
-            $oneMonthAgo = Carbon::now()->subMonth()->toDateString();
-            $query->where('access_date', '>=', $oneMonthAgo);
+        $rawLogs = DB::table('emp_log_access')
+            ->where('hik_id', $employee->hik_id)
+            ->whereBetween('access_datetime', [$startDate->toDateTimeString(), $fetchEnd->toDateTimeString()])
+            ->orderBy('access_datetime', 'asc')
+            ->get();
+
+        // จัดกลุ่มข้อมูลตามวันที่ (YYYY-MM-DD)
+        $logsByDate = $rawLogs->groupBy(function ($item) {
+            return \Carbon\Carbon::parse($item->access_datetime)->format('Y-m-d');
+        });
+
+        $thaiMonths = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+        $dailyResults = [];
+
+        foreach ($logsByDate as $dateStr => $dayLogs) {
+            $dateObj = \Carbon\Carbon::parse($dateStr);
+            // แสดงเฉพาะวันที่อยู่ในเดือนและปีที่เลือก
+            if ($dateObj->month !== $month || $dateObj->year !== $year) {
+                continue;
+            }
+
+            // 1. ยึดการสแกนครั้งแรกของวันเป็นเวลาเข้างาน
+            $firstScan = $dayLogs->first();
+            $inDt      = \Carbon\Carbon::parse($firstScan->access_datetime);
+            $inTime    = $inDt->format('H:i:s');
+
+            $shiftName   = '';
+            $statusLabel = '';
+            $statusType  = 'normal'; // normal | late | absent
+            $outScan     = null;
+
+            // 2. จำแนกกะและประเมินสถานะเข้างาน + ค้นหาเวลาออกงาน
+            if ($inTime >= '06:00:00' && $inTime <= '14:59:59') {
+                // --- เวรเช้า ---
+                $shiftName = 'เช้า';
+                if ($inTime <= '08:00:59') {
+                    $statusLabel = 'ปกติ';
+                    $statusType  = 'normal';
+                } elseif ($inTime <= '08:45:59') {
+                    $statusLabel = 'สาย';
+                    $statusType  = 'late';
+                } else {
+                    $statusLabel = 'ขาดงาน';
+                    $statusType  = 'absent';
+                }
+
+                // ออกงานเวรเช้า: 15:00 น. เป็นต้นไปในวันเดียวกัน (เอาครั้งสุดท้ายของวัน)
+                $outScan = $dayLogs->filter(function ($l) use ($firstScan) {
+                    $t = \Carbon\Carbon::parse($l->access_datetime)->format('H:i:s');
+                    return $l->id !== $firstScan->id && $t >= '15:00:00';
+                })->last();
+
+            } elseif ($inTime >= '15:00:00' && $inTime <= '22:59:59') {
+                // --- เวรบ่าย ---
+                $shiftName = 'บ่าย';
+                if ($inTime <= '16:00:59') {
+                    $statusLabel = 'ปกติ';
+                    $statusType  = 'normal';
+                } elseif ($inTime <= '16:45:59') {
+                    $statusLabel = 'สาย';
+                    $statusType  = 'late';
+                } else {
+                    $statusLabel = 'ขาดงาน';
+                    $statusType  = 'absent';
+                }
+
+                // ออกงานเวรบ่าย: 23:00 น. เป็นต้นไปในวันเดียวกัน
+                $outScan = $dayLogs->filter(function ($l) use ($firstScan) {
+                    $t = \Carbon\Carbon::parse($l->access_datetime)->format('H:i:s');
+                    return $l->id !== $firstScan->id && $t >= '23:00:00';
+                })->last();
+
+            } else {
+                // --- เวรดึก (23:00:00 - 23:59:59 หรือ 00:00:00 - 05:59:59) ---
+                $shiftName = 'ดึก';
+                if (($inTime >= '23:00:00' && $inTime <= '23:59:59') || ($inTime >= '00:00:00' && $inTime <= '00:00:59')) {
+                    $statusLabel = 'ปกติ';
+                    $statusType  = 'normal';
+                } elseif ($inTime >= '00:01:00' && $inTime <= '00:45:59') {
+                    $statusLabel = 'สาย';
+                    $statusType  = 'late';
+                } else {
+                    // 00:46:00 - 05:59:59
+                    $statusLabel = 'ขาดงาน';
+                    $statusType  = 'absent';
+                }
+
+                // ออกงานเวรดึก: 07:00 น. เป็นต้นไป (ถึงก่อน 15:00 น. ของเช้าวันออกเวร)
+                // หากเข้าช่วง 23:00-23:59 วันออกเวรคือวันถัดไป, หากเข้าช่วง 00:00-05:59 วันออกเวรคือวันเดียวกัน
+                $checkoutDateStr = ($inTime >= '23:00:00')
+                    ? $dateObj->copy()->addDay()->format('Y-m-d')
+                    : $dateStr;
+
+                $checkoutDayLogs = $logsByDate->get($checkoutDateStr, collect());
+                $outScan = $checkoutDayLogs->filter(function ($l) use ($firstScan) {
+                    $t = \Carbon\Carbon::parse($l->access_datetime)->format('H:i:s');
+                    return $l->id !== $firstScan->id && $t >= '07:00:00' && $t <= '14:59:59';
+                })->last();
+            }
+
+            $outTimeDisplay = '-';
+            if ($outScan) {
+                $outDt = \Carbon\Carbon::parse($outScan->access_datetime);
+                $outTimeDisplay = $outDt->format('H:i:s') . ' น.';
+                if ($outDt->format('Y-m-d') !== $dateStr) {
+                    $outTimeDisplay .= ' (' . $outDt->day . ' ' . $thaiMonths[$outDt->month] . ')';
+                }
+            }
+
+            $dailyResults[] = [
+                'date_raw'         => $dateStr,
+                'access_date_thai' => $dateObj->day . ' ' . $thaiMonths[$dateObj->month] . ' ' . ($dateObj->year + 543),
+                'shift_name'       => $shiftName,
+                'checkin_time'     => $inDt->format('H:i:s') . ' น.',
+                'checkout_time'    => $outTimeDisplay,
+                'status_label'     => $statusLabel,
+                'status_type'      => $statusType,
+                'device_name'      => $firstScan->device_name ?? '-',
+            ];
         }
 
-        $logs = $query->orderByDesc('access_datetime')
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'access_date_thai'  => Carbon::parse($item->access_date)->addYears(543)->format('d/m/Y'),
-                    'access_time'       => substr($item->access_time, 0, 8),
-                    'device_name'       => $item->device_name ?? '-',
-                    'auth_type'         => $item->auth_type ?? '-',
-                    'direction'         => $item->direction ?? '-',
-                    'attendance_status' => $item->attendance_status ?? '-',
-                ];
-            });
+        // เรียงวันที่ล่าสุดขึ้นก่อน
+        usort($dailyResults, fn($a, $b) => strcmp($b['date_raw'], $a['date_raw']));
 
         return response()->json([
-            'status'    => 'success',
-            'full_name' => trim(($employee->pname ?? '') . $employee->fname . ' ' . $employee->lname),
+            'full_name' => $fullName,
             'hik_id'    => $employee->hik_id,
-            'logs'      => $logs
+            'logs'      => $dailyResults,
         ]);
     }
 

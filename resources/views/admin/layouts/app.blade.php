@@ -79,19 +79,19 @@
                     </div>
 
                     <a href="{{ route('admin.personnel.index') }}"
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-emerald-100 hover:bg-moph-800 transition">
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition {{ request()->routeIs('admin.personnel.*') ? 'bg-moph-700 text-white shadow' : 'text-emerald-100 hover:bg-moph-800' }}">
                         <i data-lucide="users" class="w-4 h-4 text-emerald-300"></i>
                         <span>ข้อมูลบุคลากร</span>
                     </a>
 
                     <a href="{{ route('admin.leaves.index') }}"
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-emerald-100 hover:bg-moph-800 transition">
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition {{ request()->routeIs('admin.leaves.*') ? 'bg-moph-700 text-white shadow' : 'text-emerald-100 hover:bg-moph-800' }}">
                         <i data-lucide="calendar-off" class="w-4 h-4 text-emerald-300"></i>
                         <span>ข้อมูลวันลาหยุด</span>
                     </a>
 
                     <a href="{{ route('admin.attendance.report') }}"
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-emerald-100 hover:bg-moph-800 transition">
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition {{ request()->routeIs('admin.attendance.*') ? 'bg-moph-700 text-white shadow' : 'text-emerald-100 hover:bg-moph-800' }}">
                         <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-300"></i>
                         <span>รายงานเวลาปฏิบัติงาน</span>
                     </a>
@@ -105,7 +105,7 @@
 
                     <!-- sidebar-group: ทะเบียนบุคลากร -->
                     @php
-                        $isRegistryActive = request()->routeIs('employees.*') || request()->is('hik-users*');
+                        $isRegistryActive = request()->routeIs('admin.hik_users.*') || request()->routeIs('employees.*');
                     @endphp
                     <div class="space-y-1">
                         <button type="button" data-submenu-target="#submenu-registry"
@@ -124,7 +124,7 @@
                                 <span>ข้อมูลเจ้าหน้าที่</span>
                             </a>
                             <a href="{{ route('admin.hik_users.index') }}"
-                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-200/90 hover:text-white hover:bg-moph-800/70 transition">
+                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ request()->routeIs('admin.hik_users.*') ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                 <span>ข้อมูลผู้ลงทะเบียน</span>
                             </a>
@@ -133,7 +133,11 @@
 
                     <!-- sidebar-group: ข้อมูลพื้นฐาน -->
                     @php
-                        $isMasterActive = request()->is('departments*') || request()->is('sections*') || request()->is('positions*');
+                        $isOrgUnitActive = request()->routeIs('admin.organization.index')
+                            || request()->routeIs('admin.organization.workgroup.*')
+                            || request()->routeIs('admin.organization.department.*');
+                        $isPositionActive = request()->routeIs('admin.organization.position.*');
+                        $isMasterActive = $isOrgUnitActive || $isPositionActive;
                     @endphp
                     <div class="space-y-1">
                         <button type="button" data-submenu-target="#submenu-master"
@@ -146,19 +150,14 @@
                         </button>
 
                         <div id="submenu-master" class="{{ $isMasterActive ? '' : 'hidden' }} pl-8 pr-2 space-y-1">
-                            <a href="#" onclick="showComingSoon('ข้อมูลกลุ่มงาน')"
-                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-200/90 hover:text-white hover:bg-moph-800/70 transition">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                <span>ข้อมูลกลุ่มงาน</span>
+                            <a href="{{ route('admin.organization.index') }}"
+                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ $isOrgUnitActive ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
+                                <span class="w-1.5 h-1.5 rounded-full {{ $isOrgUnitActive ? 'bg-white' : 'bg-emerald-400' }}"></span>
+                                <span>ข้อมูลกลุ่มงาน/หน่วยงาน</span>
                             </a>
-                            <a href="#" onclick="showComingSoon('ข้อมูลงาน')"
-                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-200/90 hover:text-white hover:bg-moph-800/70 transition">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                <span>ข้อมูลงาน</span>
-                            </a>
-                            <a href="#" onclick="showComingSoon('ข้อมูลตำแหน่ง')"
-                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-200/90 hover:text-white hover:bg-moph-800/70 transition">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <a href="{{ route('admin.organization.position.index') }}"
+                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ $isPositionActive ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
+                                <span class="w-1.5 h-1.5 rounded-full {{ $isPositionActive ? 'bg-white' : 'bg-emerald-400' }}"></span>
                                 <span>ข้อมูลตำแหน่ง</span>
                             </a>
                         </div>
@@ -198,7 +197,17 @@
                 </div>
 
                 <!-- line-hr & ออกจากระบบ -->
-                <div class="pt-3 border-t border-moph-800">
+                <!-- line-hr & ออกจากระบบ -->
+                <div class="pt-3 border-t border-moph-800 space-y-1">
+                    <a href="{{ url('/') }}" target="_blank"
+                       class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-emerald-200 hover:bg-moph-800 hover:text-white transition">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="globe" class="w-4 h-4 text-emerald-400"></i>
+                            <span>ไปหน้าเว็บไซต์หลัก</span>
+                        </div>
+                        <i data-lucide="external-link" class="w-3.5 h-3.5 text-emerald-400/70"></i>
+                    </a>
+
                     <button type="button"
                             onclick="$('#btnLogoutConfirm').click()"
                             class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-rose-300 hover:bg-rose-600/20 hover:text-rose-200 transition">
@@ -231,8 +240,14 @@
                 <h1 class="text-base sm:text-lg font-bold text-slate-800">@yield('page_title', 'แผงควบคุมสำหรับเจ้าหน้าที่')</h1>
             </div>
 
-            <div class="flex items-center gap-3">
-                <span class="hidden sm:inline-flex items-center gap-1.5 text-xs bg-emerald-50 text-moph-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
+            <div class="flex items-center gap-2.5">
+                <a href="{{ url('/') }}" target="_blank"
+                   class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-moph-700 bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 px-3 py-1.5 rounded-lg transition">
+                    <i data-lucide="home" class="w-4 h-4 text-moph-600"></i>
+                    <span class="hidden sm:inline">หน้าเว็บไซต์หลัก</span>
+                </a>
+
+                <span class="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-50 text-moph-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     {{ Auth::user()->name }}
                 </span>

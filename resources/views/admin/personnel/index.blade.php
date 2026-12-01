@@ -88,12 +88,11 @@
 
             <!-- Button Actions -->
             <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="openCreateEmployeeModal()"
+                    <button type="button" onclick="openCreateEmployeeModal()"
                         class="inline-flex items-center gap-1.5 bg-moph-600 hover:bg-moph-700 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl shadow-sm transition">
                     <i data-lucide="user-plus" class="w-4 h-4"></i>
                     <span>เพิ่มข้อมูลบุคลากร</span>
                 </button>
-
                 <a href="{{ route('admin.personnel.report', request()->query()) }}"
                 class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl shadow-sm transition">
                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
@@ -335,13 +334,14 @@
             <div class="border border-slate-200 rounded-xl overflow-hidden">
                 <table class="w-full text-left border-collapse text-xs sm:text-sm">
                     <thead>
-                        <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 font-heading text-xs">
-                            <th class="py-3 px-4 text-center w-14">ลำดับ</th>
-                            <th class="py-3 px-4">วันที่สแกน</th>
-                            <th class="py-3 px-4">เวลา</th>
-                            <th class="py-3 px-4">จุดสแกน / เครื่องบันทึก</th>
-                            <th class="py-3 px-4">รูปแบบการยืนยัน</th>
-                            <th class="py-3 px-4 text-center">ทิศทาง / สถานะ</th>
+                        <tr class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                            <th class="py-3 px-4 text-center w-12">#</th>
+                            <th class="py-3 px-4 text-left">วันที่ปฏิบัติงาน</th>
+                            <th class="py-3 px-4 text-center">เวร</th>
+                            <th class="py-3 px-4 text-center">เวลาเข้างาน</th>
+                            <th class="py-3 px-4 text-center">สถานะเข้างาน</th>
+                            <th class="py-3 px-4 text-center">เวลาออกงาน</th>
+                            <th class="py-3 px-4 text-left">เครื่องสแกน</th>
                         </tr>
                     </thead>
                     <tbody id="attTableBody" class="divide-y divide-slate-100 text-slate-700">
@@ -698,33 +698,53 @@
         }
     }
 
+    const PERSONNEL_BASE_URL = "{{ url('/admin/personnel') }}";
+
     function loadAttendanceData(empId, month, year) {
         const tbody = document.getElementById('attTableBody');
-        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">กำลังดึงข้อมูลประวัติการสแกนนิ้ว...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">กำลังดึงข้อมูลประวัติการสแกนนิ้ว...</td></tr>';
 
-        $.get(`/admin/personnel/${empId}/attendance`, { month: month, year: year })
+        $.get(`${PERSONNEL_BASE_URL}/${empId}/attendance`, { month: month, year: year })
             .done(function (res) {
                 document.getElementById('attModalSubtitle').textContent = `${res.full_name} (Hik ID: ${res.hik_id})`;
 
                 if (res.logs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">ไม่พบประวัติการลงเวลาปฏิบัติงานในช่วงเวลาที่เลือก</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">ไม่พบประวัติการลงเวลาปฏิบัติงานในช่วงเวลาที่เลือก</td></tr>';
                     return;
                 }
 
                 let rows = '';
                 res.logs.forEach((log, idx) => {
+                    // สี Badge สถานะเข้างาน
+                    let statusBadge = '';
+                    if (log.status_type === 'normal') {
+                        statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">${log.status_label}</span>`;
+                    } else if (log.status_type === 'late') {
+                        statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">${log.status_label}</span>`;
+                    } else {
+                        statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">${log.status_label}</span>`;
+                    }
+
+                    // สี Badge เวร
+                    let shiftBadge = 'bg-sky-50 text-sky-700 border-sky-200';
+                    if (log.shift_name === 'บ่าย') shiftBadge = 'bg-orange-50 text-orange-700 border-orange-200';
+                    if (log.shift_name === 'ดึก') shiftBadge = 'bg-indigo-50 text-indigo-700 border-indigo-200';
+
+                    const checkoutHtml = log.checkout_time !== '-'
+                        ? `<span class="font-mono text-slate-700 font-semibold">${log.checkout_time}</span>`
+                        : `<span class="text-xs text-slate-400 italic">ไม่พบสแกนออก</span>`;
+
                     rows += `
-                        <tr class="hover:bg-slate-50">
+                        <tr class="hover:bg-slate-50 border-b border-slate-100">
                             <td class="py-2.5 px-4 text-center text-slate-500">${idx + 1}</td>
                             <td class="py-2.5 px-4 font-medium text-slate-800">${log.access_date_thai}</td>
-                            <td class="py-2.5 px-4 font-mono text-moph-700 font-semibold">${log.access_time} น.</td>
-                            <td class="py-2.5 px-4 text-slate-600">${log.device_name}</td>
-                            <td class="py-2.5 px-4 text-slate-600">${log.auth_type}</td>
                             <td class="py-2.5 px-4 text-center">
-                                <span class="px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    ${log.direction !== '-' ? log.direction : log.attendance_status}
-                                </span>
+                                <span class="px-2 py-0.5 rounded-md text-xs font-medium border ${shiftBadge}">${log.shift_name}</span>
                             </td>
+                            <td class="py-2.5 px-4 text-center font-mono text-moph-700 font-semibold">${log.checkin_time}</td>
+                            <td class="py-2.5 px-4 text-center">${statusBadge}</td>
+                            <td class="py-2.5 px-4 text-center">${checkoutHtml}</td>
+                            <td class="py-2.5 px-4 text-slate-600 text-xs">${log.device_name}</td>
                         </tr>
                     `;
                 });
@@ -732,7 +752,7 @@
             })
             .fail(function (xhr) {
                 const msg = xhr.responseJSON?.message || 'เกิดข้อผิดพลาดในการโหลดข้อมูล';
-                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500">${msg}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-500">${msg}</td></tr>`;
             });
     }
 

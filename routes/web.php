@@ -9,6 +9,7 @@ use App\Http\Controllers\PersonnelController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\HikUserController;
 use App\Http\Controllers\AttendanceReportController;
+use App\Http\Controllers\OrganizationController;
 
 // หน้าทั่วไป (Public)
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
@@ -16,10 +17,17 @@ Route::get('/search', [DashboardController::class, 'search'])->name('search');
 Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index');
 Route::get('/api/departments-by-workgroup', [EmployeeController::class, 'getDepartmentsByWorkgroup'])->name('api.departments');
 
-// ระบบเข้าสู่ระบบสำหรับเจ้าหน้าที่
-Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login')->middleware('guest');
-Route::post('/login', [AuthController::class, 'login'])->name('login.post')->middleware('guest');
-Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+// ==================== Authentication & 2FA Verification ====================
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+
+    // ขั้นตอนกรอกรหัส Google Authenticator 6 หลัก
+    Route::get('/2fa/verify', [AuthController::class, 'show2faVerifyForm'])->name('2fa.verify.form');
+    Route::post('/2fa/verify', [AuthController::class, 'verify2fa'])->name('2fa.verify');
+});
+
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
@@ -53,4 +61,27 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/hik-users/import', [HikUserController::class, 'importExcel'])->name('hik_users.import');
     Route::get('/hik-users/template', [HikUserController::class, 'downloadTemplate'])->name('hik_users.template');
 
+// หน้าหลักข้อมูลกลุ่มงาน / งาน (แผนก)
+    Route::get('/organization', [OrganizationController::class, 'index'])->name('organization.index');
+
+    // จัดการกลุ่มงาน (emp_workgroup)
+    Route::post('/organization/workgroup', [OrganizationController::class, 'storeWorkgroup'])->name('organization.workgroup.store');
+    Route::put('/organization/workgroup/{workgroup_id}', [OrganizationController::class, 'updateWorkgroup'])->name('organization.workgroup.update');
+    Route::delete('/organization/workgroup/{workgroup_id}', [OrganizationController::class, 'destroyWorkgroup'])->name('organization.workgroup.destroy');
+
+    // จัดการงาน/แผนก (emp_department)
+    Route::post('/organization/department', [OrganizationController::class, 'storeDepartment'])->name('organization.department.store');
+    Route::put('/organization/department/{dep_id}', [OrganizationController::class, 'updateDepartment'])->name('organization.department.update');
+    Route::delete('/organization/department/{dep_id}', [OrganizationController::class, 'destroyDepartment'])->name('organization.department.destroy');
+
+    // หน้าจัดการข้อมูลตำแหน่ง (emp_position)
+    Route::get('/organization/position', [OrganizationController::class, 'positionIndex'])->name('organization.position.index');
+    Route::post('/organization/position', [OrganizationController::class, 'storePosition'])->name('organization.position.store');
+    Route::put('/organization/position/{pos_id}', [OrganizationController::class, 'updatePosition'])->name('organization.position.update');
+    Route::delete('/organization/position/{pos_id}', [OrganizationController::class, 'destroyPosition'])->name('organization.position.destroy');
+
+    // ตั้งค่า Google Authenticator (2FA)
+    Route::get('/2fa/setup', [AuthController::class, 'show2faSetup'])->name('2fa.setup');
+    Route::post('/2fa/enable', [AuthController::class, 'enable2fa'])->name('2fa.enable');
+    Route::post('/2fa/disable', [AuthController::class, 'disable2fa'])->name('2fa.disable');
 });
