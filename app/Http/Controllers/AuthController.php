@@ -288,6 +288,67 @@ class AuthController extends Controller
             ->with('swal_success', 'รีเซ็ต 2FA เรียบร้อยแล้ว กรุณาเข้าสู่ระบบเพื่อผูกแอป Google Authenticator ใหม่');
     }
 
+    /**
+     * เข้าสู่ระบบขั้นตอนเดียวด้วย Email + รหัส OTP 6 หลัก (สำหรับเครื่องที่จำค่า 2FA ใน localStorage)
+     */
+    public function loginDirectWithOtp(Request $request)
+    {
+        $validated = $request->validate([
+            'email'             => ['required', 'string', 'email', 'max:255'],
+            'one_time_password' => ['required', 'digits:6'],
+        ], [
+            'email.required'             => 'กรุณากรอกอีเมลผู้ใช้งาน',
+            'email.email'                => 'รูปแบบอีเมลไม่ถูกต้อง',
+            'one_time_password.required' => 'กรุณากรอกรหัส OTP 6 หลัก',
+            'one_time_password.digits'   => 'รหัส OTP ต้องเป็นตัวเลข 6 หลัก',
+        ]);
+
+        $email = Str::lower(trim($validated['email']));
+        $throttleKey = 'direct_otp|' . Str::transliterate($email . '|' . $request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            $this->logStaffEvent($email, 'login', 'fail');
+
+            return back()
+                ->with('swal_error', "กรอกรหัส OTP ผิดเกินกำหนด กรุณารออีก {$seconds} วินาที")
+                ->onlyInput('email');
+        }
+
+        $user = User::where('email', $email)->first();
+
+        // ตรวจสอบว่ามีบัญชี, สถานะ active และเปิดใช้งาน 2FA แล้วจริง
+        if (!$user || $user->status !== 'active' || !$user->google2fa_enabled || empty($user->google2fa_secret)) {
+            RateLimiter::hit($throttleKey, 60);
+            $this->logStaffEvent($email, 'login', 'fail');
+
+            return back()
+                ->with('swal_error', 'ไม่พบบัญชีที่เปิดใช้งาน 2FA หรือบัญชีถูกระงับ กรุณาเข้าสู่ระบบด้วยรหัสผ่าน')
+                ->with('clear_2fa_device', true)
+                ->onlyInput('email');
+        }
+
+        $google2fa = new Google2FA();
+
+        if ($google2fa->verifyKey($user->google2fa_secret, $validated['one_time_password'], 1)) {
+            RateLimiter::clear($throttleKey);
+
+            return $this->completeLogin(
+                $request,
+                $user,
+                $request->boolean('remember'),
+                'ยืนยันรหัส OTP สำเร็จ ยินดีต้อนรับคุณ ' . $user->name
+            );
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+        $this->logStaffEvent($user->email, 'login', 'fail');
+
+        return back()
+            ->with('swal_error', 'รหัส OTP 6 หลักไม่ถูกต้อง หรือหมดอายุแล้ว')
+            ->onlyInput('email');
+    }
+
     public function logout(Request $request)
     {
         $email = Auth::user()?->email;

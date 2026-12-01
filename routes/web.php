@@ -20,15 +20,18 @@ Route::get('/api/departments-by-workgroup', [EmployeeController::class, 'getDepa
 
 // ==================== Authentication & 2FA Verification ====================
 Route::middleware('guest')->group(function () {
-    // ขั้นตอนที่ 1: กรอก Email และ Password
+    // ขั้นตอนที่ 1: ฟอร์มกรอกอีเมลและรหัสผ่าน (หรือโหมด OTP ขั้นตอนเดียว)
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 
-    // ขั้นตอนที่ 2A: สำหรับผู้ใช้ที่ Login ครั้งแรก (ยังไม่เคยผูก Google Authenticator)
+    // เข้าสู่ระบบขั้นตอนเดียวด้วย Email + OTP 6 หลัก (สำหรับเครื่องที่เคยยืนยัน 2FA แล้ว)
+    Route::post('/login/otp-direct', [AuthController::class, 'loginDirectWithOtp'])->name('login.otp-direct');
+
+    // ลงทะเบียน 2FA ครั้งแรก
     Route::get('/2fa/register', [AuthController::class, 'show2faRegisterForm'])->name('2fa.register.form');
     Route::post('/2fa/register', [AuthController::class, 'register2fa'])->name('2fa.register.verify');
 
-    // ขั้นตอนที่ 2B: สำหรับผู้ใช้ที่เคยผูกแล้ว (กรอกรหัส OTP 6 หลักใช้งานได้เลย)
+    // ยืนยันรหัส OTP 6 หลัก (ขั้นตอนที่ 2)
     Route::get('/2fa/verify', [AuthController::class, 'show2faVerifyForm'])->name('2fa.verify.form');
     Route::post('/2fa/verify', [AuthController::class, 'verify2fa'])->name('2fa.verify');
 });
@@ -101,4 +104,14 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/2fa/setup', [AuthController::class, 'show2faSetup'])->name('2fa.setup');
     Route::post('/2fa/enable', [AuthController::class, 'enable2fa'])->name('2fa.enable');
     Route::post('/2fa/disable', [AuthController::class, 'disable2fa'])->name('2fa.disable');
+
+    // ต่ออายุ Session และอัปเดต last_activity_time
+    Route::post('/session/ping', function (Request $request) {
+        $request->session()->put('last_activity_time', time());
+
+        return response()->json([
+            'status'      => 'alive',
+            'server_time' => now()->toDateTimeString(),
+        ]);
+    })->name('session.ping');
 });

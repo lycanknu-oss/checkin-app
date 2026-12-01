@@ -374,6 +374,116 @@
             @endif
         });
     </script>
+    <script>
+    (function () {
+        const IDLE_LIMIT_MS     = 30 * 60 * 1000; // 30 นาที (1,800,000 ms)
+        const WARNING_BEFORE_MS = 60 * 1000;      // แจ้งเตือนล่วงหน้า 1 นาที (60 วินาที)
+        const PING_URL          = "{{ route('session.ping') }}";
+        const LOGIN_URL         = "{{ route('login') }}";
+        const CSRF_TOKEN        = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
+
+        let warningTimer      = null;
+        let logoutTimer       = null;
+        let countdownInterval = null;
+        let isWarningOpen     = false;
+
+        function triggerAutoLogout() {
+            clearInterval(countdownInterval);
+            const logoutForm = document.getElementById('logoutForm');
+            if (logoutForm) {
+                logoutForm.submit();
+            } else {
+                window.location.href = LOGIN_URL;
+            }
+        }
+
+        async function extendServerSession() {
+            try {
+                const response = await fetch(PING_URL, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                // หาก Session ฝั่ง Server หมดอายุหรือ Token เปลี่ยนแล้ว (401 / 419) ให้พาไปหน้า Login ทันที
+                if (response.status === 401 || response.status === 419) {
+                    window.location.href = LOGIN_URL;
+                    return false;
+                }
+
+                return response.ok;
+            } catch (error) {
+                console.error('Session ping failed:', error);
+                return false;
+            }
+        }
+
+        function showTimeoutWarning() {
+            isWarningOpen = true;
+            let secondsLeft = 60;
+
+            Swal.fire({
+                icon: 'warning',
+                title: 'ใกล้หมดเวลาการใช้งาน',
+                html: 'คุณไม่ได้ใช้งานระบบติดต่อกัน 29 นาที<br>ระบบจะออกจากระบบอัตโนมัติใน <strong id="swalCountdown" class="text-rose-600 text-lg">60</strong> วินาที',
+                confirmButtonText: 'ใช้งานระบบต่อ',
+                confirmButtonColor: '#047857',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                showLoaderOnConfirm: true,
+                preConfirm: async () => {
+                    const ok = await extendServerSession();
+                    if (!ok) {
+                        Swal.showValidationMessage('ไม่สามารถต่ออายุเซสชันได้ กรุณาเข้าสู่ระบบใหม่');
+                    }
+                    return ok;
+                },
+                didOpen: () => {
+                    const counterEl = document.getElementById('swalCountdown');
+                    countdownInterval = setInterval(() => {
+                        secondsLeft--;
+                        if (counterEl) counterEl.textContent = secondsLeft;
+                        if (secondsLeft <= 0) {
+                            clearInterval(countdownInterval);
+                        }
+                    }, 1000);
+                }
+            }).then((result) => {
+                clearInterval(countdownInterval);
+                isWarningOpen = false;
+                if (result.isConfirmed) {
+                    resetIdleTimers();
+                }
+            });
+        }
+
+        function resetIdleTimers() {
+            if (isWarningOpen) return;
+
+            clearTimeout(warningTimer);
+            clearTimeout(logoutTimer);
+
+            warningTimer = setTimeout(showTimeoutWarning, IDLE_LIMIT_MS - WARNING_BEFORE_MS);
+            logoutTimer  = setTimeout(triggerAutoLogout, IDLE_LIMIT_MS);
+        }
+
+        // รีเซ็ตตัวจับเวลาเมื่อมีการเคลื่อนไหวบนหน้าจอ
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach((evt) => {
+            document.addEventListener(evt, resetIdleTimers, { passive: true });
+        });
+
+        resetIdleTimers();
+    })();
+    </script>
+    @if(session('save_2fa_device'))
+    <script>
+        localStorage.setItem('pbh_2fa_trusted_user', @json(session('save_2fa_device')));
+    </script>
+    @endif
     @stack('scripts')
 </body>
 </html>
