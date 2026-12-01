@@ -163,12 +163,44 @@
                         </div>
                     </div>
 
-                    <!-- จัดการผู้ใช้งานระบบ -->
-                    <a href="#" onclick="showComingSoon('จัดการผู้ใช้งานระบบ')"
-                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-emerald-100 hover:bg-moph-800 transition">
-                        <i data-lucide="user-cog" class="w-4 h-4 text-emerald-300"></i>
-                        <span>จัดการผู้ใช้งานระบบ</span>
-                    </a>
+                    <!-- sidebar-group: จัดการผู้ใช้งานระบบ -->
+                    @php
+                        $isUserMenuActive = request()->routeIs('admin.users.*')
+                            || request()->routeIs('admin.user-logs.*')
+                            || request()->routeIs('admin.2fa.*');
+                    @endphp
+                    <div class="space-y-1">
+                        <button type="button" data-submenu-target="#submenu-users"
+                            class="submenu-toggle w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium transition {{ $isUserMenuActive ? 'bg-moph-800 text-white' : 'text-emerald-100 hover:bg-moph-800' }}">
+                            <div class="flex items-center gap-3">
+                                <i data-lucide="user-cog" class="w-4 h-4 text-emerald-300"></i>
+                                <span>จัดการผู้ใช้งานระบบ</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="submenu-icon w-4 h-4 text-emerald-300 transition-transform duration-200 {{ $isUserMenuActive ? 'rotate-180' : '' }}"></i>
+                        </button>
+
+                        <div id="submenu-users" class="{{ $isUserMenuActive ? '' : 'hidden' }} pl-8 pr-2 space-y-1">
+                            @if(session('permiss.role') === 'admin')
+                                <a href="{{ route('admin.users.index') }}"
+                                class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ request()->routeIs('admin.users.*') ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
+                                    <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('admin.users.*') ? 'bg-white' : 'bg-emerald-400' }}"></span>
+                                    <span>จัดการผู้ใช้งานระบบ</span>
+                                </a>
+
+                                <a href="{{ route('admin.user-logs.index') }}"
+                                class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ request()->routeIs('admin.user-logs.*') ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
+                                    <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('admin.user-logs.*') ? 'bg-white' : 'bg-emerald-400' }}"></span>
+                                    <span>รายการเข้าใช้งานระบบ</span>
+                                </a>
+                            @endif
+
+                            <a href="{{ route('admin.2fa.setup') }}"
+                            class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition {{ request()->routeIs('admin.2fa.*') ? 'bg-moph-700 text-white shadow-sm' : 'text-emerald-200/90 hover:text-white hover:bg-moph-800/70' }}">
+                                <span class="w-1.5 h-1.5 rounded-full {{ request()->routeIs('admin.2fa.*') ? 'bg-white' : 'bg-emerald-400' }}"></span>
+                                <span>ตั้งค่า 2FA verify</span>
+                            </a>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- group-3: ตั้งค่าขั้นสูง -->

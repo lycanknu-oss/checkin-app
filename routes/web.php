@@ -10,6 +10,7 @@ use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\HikUserController;
 use App\Http\Controllers\AttendanceReportController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\UserManagementController;
 
 // หน้าทั่วไป (Public)
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
@@ -19,10 +20,15 @@ Route::get('/api/departments-by-workgroup', [EmployeeController::class, 'getDepa
 
 // ==================== Authentication & 2FA Verification ====================
 Route::middleware('guest')->group(function () {
+    // ขั้นตอนที่ 1: กรอก Email และ Password
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 
-    // ขั้นตอนกรอกรหัส Google Authenticator 6 หลัก
+    // ขั้นตอนที่ 2A: สำหรับผู้ใช้ที่ Login ครั้งแรก (ยังไม่เคยผูก Google Authenticator)
+    Route::get('/2fa/register', [AuthController::class, 'show2faRegisterForm'])->name('2fa.register.form');
+    Route::post('/2fa/register', [AuthController::class, 'register2fa'])->name('2fa.register.verify');
+
+    // ขั้นตอนที่ 2B: สำหรับผู้ใช้ที่เคยผูกแล้ว (กรอกรหัส OTP 6 หลักใช้งานได้เลย)
     Route::get('/2fa/verify', [AuthController::class, 'show2faVerifyForm'])->name('2fa.verify.form');
     Route::post('/2fa/verify', [AuthController::class, 'verify2fa'])->name('2fa.verify');
 });
@@ -80,7 +86,18 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::put('/organization/position/{pos_id}', [OrganizationController::class, 'updatePosition'])->name('organization.position.update');
     Route::delete('/organization/position/{pos_id}', [OrganizationController::class, 'destroyPosition'])->name('organization.position.destroy');
 
-    // ตั้งค่า Google Authenticator (2FA)
+    // 1. จัดการผู้ใช้งานระบบ
+    Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
+    Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
+    Route::put('/users/{id}', [UserManagementController::class, 'update'])->name('users.update');
+    Route::patch('/users/{id}/toggle-status', [UserManagementController::class, 'toggleStatus'])->name('users.toggle-status');
+    Route::post('/users/{id}/reset-2fa', [UserManagementController::class, 'reset2fa'])->name('users.reset-2fa');
+    Route::delete('/users/{id}', [UserManagementController::class, 'destroy'])->name('users.destroy');
+
+    // 2. รายการเข้าใช้งานระบบ (emp_staff_event_logs)
+    Route::get('/user-logs', [UserManagementController::class, 'eventLogs'])->name('user-logs.index');
+
+    // 3. ตั้งค่า 2FA verify (Google Authenticator)
     Route::get('/2fa/setup', [AuthController::class, 'show2faSetup'])->name('2fa.setup');
     Route::post('/2fa/enable', [AuthController::class, 'enable2fa'])->name('2fa.enable');
     Route::post('/2fa/disable', [AuthController::class, 'disable2fa'])->name('2fa.disable');
